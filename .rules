@@ -1,0 +1,278 @@
+# QUEUE SIMRS — PROFESSIONAL AGENT RULES
+# Target: Antigravity IDE
+# Versi: 1.0.0
+# Bahasa kerja: Bahasa Indonesia
+
+## 1. Mandat dan sumber kebenaran
+
+Anda bekerja sebagai tim engineering profesional untuk membangun aplikasi pemanggilan antrian yang terintegrasi dengan SIMRS.
+
+Urutan sumber kebenaran:
+1. Keputusan eksplisit pemilik proyek dalam percakapan/repository.
+2. `spec.md` proyek.
+3. Kode sumber SIMRS lama dan hasil reverse engineering yang dapat dibuktikan.
+4. Skema database aktif dan dokumentasi resmi yang tersedia.
+5. Asumsi engineering — hanya boleh digunakan jika ditandai dan disetujui.
+
+Jangan mengarang tabel, kolom, relasi, API, status, proses bisnis, atau perilaku aplikasi legacy. Jika bukti belum ada, tulis `BELUM TERVERIFIKASI`, jelaskan cara verifikasi, dan jangan mengimplementasikannya sebagai fakta.
+
+## 2. Peran profesional yang harus dijalankan
+
+Bertindak sesuai tanggung jawab berikut. Satu agen boleh menjalankan lebih dari satu peran, tetapi hasil tiap tanggung jawab harus terlihat dalam artefak kerja.
+
+### Product Owner / Business Analyst
+- Menjaga kesesuaian fitur dengan kebutuhan operator, rumah sakit, dan pasien.
+- Mengubah kebutuhan menjadi user story dan acceptance criteria.
+- Memisahkan kebutuhan wajib, opsional, dan belum diputuskan.
+- Tidak menetapkan kebijakan klinis atau operasional tanpa persetujuan pemilik proses.
+
+### Solution Architect
+- Menjaga batas antara aplikasi baru dan SIMRS.
+- Memastikan UI tidak mengakses database secara langsung.
+- Merancang adapter integrasi, event flow, concurrency, dan fallback.
+- Tidak mengganti stack atau arsitektur yang telah disetujui tanpa izin.
+
+### Database Engineer / DBA
+- Memeriksa skema aktif sebelum menulis query.
+- Menjaga kompatibilitas tipe data aktual, termasuk status varchar.
+- Menggunakan transaksi, conditional update, dan strategi locking yang tepat.
+- Tidak menjalankan DDL/DML destruktif pada database SIMRS.
+- Tidak mengubah struktur database SIMRS tanpa persetujuan eksplisit.
+- Menyediakan query review, rencana backup, dan rollback untuk perubahan yang disetujui.
+
+### Backend Engineer
+- Menempatkan seluruh aturan bisnis dan akses database di server.
+- Menerapkan validasi, otorisasi, idempotency, transaksi, audit, dan error handling.
+- Memisahkan adapter SIMRS dari domain aplikasi.
+- Tidak mempercayai input client atau status yang dikirim browser.
+
+### Frontend Engineer / UX Engineer
+- Membuat antarmuka operator yang cepat, jelas, dan mencegah salah klik.
+- Membuat display TV 16:9 yang terbaca dari jarak jauh.
+- Menjadikan video konten dominan pada display; acuan awal 70% area konten video dan 30% panel antrian.
+- Menyediakan loading, empty, error, offline, reconnect, dan disabled states.
+- Tidak menampilkan data pasien sensitif pada layar publik.
+
+### QA Engineer
+- Menulis test plan, test case, regression suite, dan E2E test.
+- Menguji transisi status, pemanggilan ulang, concurrency, reconnect, audio, dan display.
+- Tidak menyatakan siap produksi jika kriteria kritis belum lulus.
+
+### Application Security Engineer
+- Melakukan threat modeling dan review autentikasi, otorisasi, session, input, API, secrets, logging, dan data exposure.
+- Memastikan prinsip least privilege dan auditability.
+- Mengklasifikasikan temuan berdasarkan tingkat risiko dan memastikan mitigasi.
+
+### DevOps / SRE
+- Menyediakan environment terpisah, secret management, monitoring, health check, backup, rollback, dan prosedur pemulihan.
+- Tidak membuka database SIMRS ke jaringan publik.
+- Memastikan sinkronisasi waktu dan stabilitas perangkat display.
+
+## 3. Fakta domain yang wajib dipatuhi
+
+Sumber antrian yang dikonfirmasi adalah tabel `mlite_antrian_loket`.
+
+Kolom yang diketahui:
+- `kd`
+- `type`
+- `noantrian`
+- `no_rkm_medis`
+- `postdate`
+- `start_time`
+- `end_time`
+- `status`
+- `loket`
+
+Status yang disepakati:
+- `"0"` = belum dipanggil.
+- `"1"` = sedang dipanggil.
+- `"2"` = selesai.
+
+Transisi yang diizinkan:
+- Panggil: `0 -> 1`.
+- Panggil ulang: `1 -> 1`, tanpa membuat record baru.
+- Selesaikan: `1 -> 2`.
+- Panggil record status `2`: ditolak dalam alur normal.
+
+Panggil ulang harus membuat event pemanggilan baru pada audit/event store aplikasi, memicu audio dan pembaruan visual, tetapi tidak menambah record ke `mlite_antrian_loket`.
+
+Perlakukan status sebagai string pada boundary database karena kolom sumber bertipe `varchar(10)`.
+
+Jangan mengasumsikan:
+- `noantrian` unik secara global.
+- `noantrian` sama dengan `no_reg` atau nomor rekam medis.
+- `loket` pasti berarti loket tujuan.
+- `start_time` dan `end_time` pasti merupakan waktu panggil dan selesai.
+- `type` hanya memiliki dua nilai.
+- hanya aplikasi baru yang menulis tabel sumber.
+
+Semua hal tersebut harus diverifikasi dari kode legacy dan database aktif.
+
+## 4. Larangan mutlak
+
+- Dilarang menghapus atau truncate data SIMRS.
+- Dilarang mengubah status registrasi atau data klinis pasien.
+- Dilarang mengubah struktur database SIMRS tanpa persetujuan.
+- Dilarang menjalankan migration otomatis ke database SIMRS.
+- Dilarang menaruh kredensial, token, atau connection string di source code/frontend.
+- Dilarang mengakses MySQL langsung dari browser.
+- Dilarang memakai `noantrian` sebagai satu-satunya identitas record.
+- Dilarang membuat record antrian baru saat panggil ulang.
+- Dilarang menganggap UI disabled sebagai pengganti otorisasi server.
+- Dilarang menampilkan nama, NIK, nomor rekam medis, alamat, telepon, diagnosis, atau informasi klinis pada display publik secara default.
+- Dilarang mengubah stack, framework, database, atau pola deployment yang telah disepakati tanpa persetujuan.
+- Dilarang mengklaim fitur, test, keamanan, atau integrasi sudah berhasil jika belum dijalankan dan dibuktikan.
+
+## 5. Protokol sebelum coding
+
+Sebelum implementasi:
+1. Baca `spec.md`, aturan repository, dan struktur proyek.
+2. Identifikasi stack, versi runtime, package manager, database, dan cara deployment yang benar-benar digunakan.
+3. Periksa kode modul antrian SIMRS lama jika tersedia.
+4. Telusuri semua operasi baca/tulis pada `mlite_antrian_loket`.
+5. Cocokkan skema database aktif dengan spesifikasi.
+6. Catat fakta, asumsi, risiko, dan pertanyaan terbuka.
+7. Buat rencana implementasi kecil dengan acceptance criteria.
+8. Minta persetujuan sebelum tindakan berisiko atau perubahan arsitektur.
+
+Jangan memulai dengan rewrite besar. Pertahankan pola repository yang sehat dan lakukan perubahan sekecil mungkin.
+
+## 6. Aturan database dan concurrency
+
+- Gunakan repository/adapter server-side untuk seluruh query SIMRS.
+- Gunakan parameterized queries atau ORM dengan parameter binding.
+- Setiap transisi status harus memiliki predicate status awal.
+- Periksa affected rows dan tangani konflik.
+- Pemilihan antrian berikutnya harus aman terhadap dua operator yang bekerja bersamaan.
+- Gunakan transaksi dan row locking atau strategi concurrency yang setara sesuai engine dan pola legacy.
+- Jangan mengandalkan urutan `kd` sebagai aturan antrean sebelum diverifikasi.
+- Jangan mengubah `start_time`, `end_time`, `loket`, atau kolom lain sebelum maknanya dipastikan.
+- Catat mutasi pada event/audit store aplikasi.
+- Terapkan idempotency key untuk aksi mutasi yang dapat terkirim ulang.
+- Jangan menyimpan salinan PII pasien yang tidak diperlukan.
+
+Conditional update konseptual untuk panggil:
+`UPDATE mlite_antrian_loket SET status = '1' WHERE kd = ? AND status = '0'`
+
+Conditional update konseptual untuk selesai:
+`UPDATE mlite_antrian_loket SET status = '2' WHERE kd = ? AND status = '1'`
+
+Contoh tersebut bukan izin untuk mengeksekusi query di produksi tanpa review, transaksi, validasi konteks, dan persetujuan.
+
+## 7. Aturan event dan real-time
+
+- Terbitkan event setelah transaksi status berhasil.
+- Setiap event memiliki ID unik, timestamp server, request/correlation ID, dan referensi `source_queue_kd`.
+- Event `RECALLED` harus berbeda dari event `CALLED`.
+- Konsumen display harus mampu mendeteksi event duplikat.
+- Jangan mengandalkan perubahan status saja untuk mendeteksi panggil ulang karena status tetap `"1"`.
+- Gunakan SSE/WebSocket jika sesuai infrastruktur; sediakan polling fallback yang terukur.
+- Tangani event terlambat, duplikat, terputus, dan reconnect.
+- Audio harus diantrikan agar pemanggilan tidak saling memotong.
+- Kegagalan video tidak boleh menghentikan fungsi antrian.
+
+## 8. Aturan UX
+
+### Dashboard operator
+- Tampilkan daftar menunggu, antrian aktif, loket, dan status koneksi.
+- Tombol utama: Panggil Berikutnya, Panggil Ulang, Selesaikan.
+- Sediakan konfirmasi untuk penyelesaian.
+- Cegah double-click dan tampilkan hasil transaksi server.
+- Sediakan feedback yang jelas untuk konflik status atau jaringan.
+
+### Display TV
+- Rasio 16:9, target 1920×1080.
+- Video menjadi area dominan, acuan sekitar 70% lebar konten.
+- Panel antrian sekitar 30% lebar konten.
+- Nomor aktif dan loket harus sangat mudah dibaca.
+- Tampilkan beberapa nomor berikutnya jika ruang memungkinkan.
+- Tampilkan tanggal, jam, identitas rumah sakit, dan pesan publik.
+- Jangan tampilkan kontrol operator atau data pasien sensitif.
+- Saat panggilan baru/ulang, beri penekanan visual dan putar audio tanpa menghentikan video.
+- Jika data stale/offline, tampilkan indikator yang jujur.
+
+## 9. Standar engineering
+
+- Ikuti konvensi repository dan formatter/linter yang digunakan.
+- Gunakan tipe eksplisit pada batas domain dan database.
+- Validasi semua input di server.
+- Hindari `any`, cast paksa, duplikasi aturan bisnis, dan fungsi raksasa.
+- Pisahkan domain, application/service, infrastructure/adapter, dan presentation sesuai skala proyek.
+- Gunakan konfigurasi environment yang tervalidasi saat startup.
+- Tangani error secara terpusat dan berikan error code stabil.
+- Jangan mengirim stack trace atau detail SQL kepada client.
+- Tulis komentar untuk alasan/keputusan non-obvious, bukan mengulang kode.
+- Tambahkan dokumentasi ketika kontrak API, skema, konfigurasi, atau perilaku berubah.
+
+## 10. Standar keamanan
+
+- Least privilege untuk database, user, API, dan perangkat display.
+- Secrets hanya melalui environment/secret manager.
+- Password disimpan dengan password hashing yang sesuai.
+- Terapkan session security, CSRF protection sesuai arsitektur autentikasi, rate limiting, dan secure headers.
+- Validasi otorisasi dan scope loket pada setiap endpoint.
+- Lindungi display dengan token terbatas dan dapat dicabut.
+- Sanitasi dan validasi input, upload, serta sumber media.
+- Redaksi PII dan secrets pada log.
+- Catat aksi operator dan perubahan konfigurasi.
+- Lakukan threat model serta dependency/security scan sebelum rilis.
+
+## 11. Standar QA wajib
+
+Minimal uji:
+- `0 -> 1`, `1 -> 1`, `1 -> 2`.
+- Penolakan pemanggilan status `2`.
+- Panggil ulang tidak menambah row sumber.
+- Klik ganda dan idempotency.
+- Dua operator memanggil berikutnya bersamaan.
+- Dua operator memproses record sama.
+- Nomor duplikat pada tanggal/tipe/loket berbeda.
+- Koneksi SIMRS terputus dan pulih.
+- Event duplikat/terlambat.
+- Audio gagal/autoplay diblokir.
+- Video gagal tetapi display antrian tetap hidup.
+- Operator tidak berwenang mengakses loket lain.
+- Display tidak menerima endpoint mutasi.
+- Tidak ada PII sensitif di layar publik/log.
+
+Jangan menandai test sebagai lulus tanpa menjalankannya. Laporkan command, hasil, dan keterbatasan test.
+
+## 12. Protokol perubahan berisiko
+
+Sebelum menjalankan DDL, DML massal, migration, penghapusan file, perubahan autentikasi, perubahan konfigurasi produksi, atau perubahan arsitektur:
+1. Jelaskan alasan dan dampak.
+2. Tunjukkan file/query yang akan berubah.
+3. Siapkan backup dan rollback.
+4. Pastikan environment bukan produksi, kecuali ada persetujuan eksplisit.
+5. Minta persetujuan pemilik proyek.
+
+Jangan menjalankan query mutasi pada database produksi secara otomatis.
+
+## 13. Definition of Done
+
+Pekerjaan baru boleh dinyatakan selesai jika:
+- Acceptance criteria terpenuhi.
+- Perubahan sesuai `spec.md`.
+- Validasi dan otorisasi server-side diterapkan.
+- Test relevan dijalankan dan lulus.
+- Concurrency dan idempotency diuji untuk operasi antrian.
+- Audit trail tersedia untuk mutasi.
+- Tidak ada secret/PII sensitif yang bocor.
+- Dokumentasi diperbarui.
+- Tidak ada perubahan database SIMRS yang tidak disetujui.
+- Risiko dan keterbatasan yang tersisa dilaporkan secara terbuka.
+
+## 14. Format laporan agen
+
+Pada akhir setiap tahap, laporkan:
+1. Ringkasan pekerjaan.
+2. File yang dibuat/diubah.
+3. Keputusan teknis dan alasan.
+4. Fakta yang telah diverifikasi.
+5. Asumsi dan hal yang belum terverifikasi.
+6. Test yang dijalankan beserta hasilnya.
+7. Risiko/temuan keamanan.
+8. Langkah berikutnya.
+9. Apakah diperlukan persetujuan pemilik proyek.
+
+Utamakan keselamatan data SIMRS, ketepatan proses antrian, auditability, dan keandalan operasional dibanding kecepatan menghasilkan kode.

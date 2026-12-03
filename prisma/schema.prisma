@@ -1,0 +1,136 @@
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  ADMINISTRATOR
+  OPERATOR
+  AUDITOR
+  DISPLAY
+}
+
+enum CallEventType {
+  CALLED
+  RECALLED
+  COMPLETED
+  SKIPPED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique @db.VarChar(50)
+  passwordHash String   @db.VarChar(255)
+  fullName     String   @db.VarChar(100)
+  role         Role     @default(OPERATOR)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  assignments QueueOperatorAssignment[]
+  callEvents  QueueCallEvent[]
+  commandLogs QueueCommandLog[]
+
+  @@map("users")
+}
+
+model QueueCounter {
+  id           String   @id @default(cuid())
+  counterCode  String   @unique @db.VarChar(20)
+  counterName  String   @db.VarChar(100)
+  queueType    String   @default("Loket") @db.VarChar(50)
+  displayOrder Int      @default(1)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  assignments QueueOperatorAssignment[]
+
+  @@map("queue_counters")
+}
+
+model QueueOperatorAssignment {
+  id         String    @id @default(cuid())
+  userId     String
+  counterId  String
+  validFrom  DateTime  @default(now())
+  validUntil DateTime?
+  isActive   Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  counter QueueCounter @relation(fields: [counterId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+  @@index([counterId, isActive])
+  @@map("queue_operator_assignments")
+}
+
+model QueueDisplayDevice {
+  id            String    @id @default(cuid())
+  deviceCode    String    @unique @db.VarChar(50)
+  displayName   String    @db.VarChar(100)
+  counterScope  String    @default("*") @db.VarChar(255)
+  token         String    @unique @db.VarChar(100)
+  isActive      Boolean   @default(true)
+  lastSeenAt    DateTime?
+  configuration String?   @db.Text
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@map("queue_display_devices")
+}
+
+model QueueCallEvent {
+  id                  String        @id @default(uuid())
+  sourceQueueKd       Int
+  eventType           CallEventType
+  queueNumberSnapshot String        @db.VarChar(50)
+  queueTypeSnapshot   String        @db.VarChar(50)
+  counterSnapshot     String        @db.VarChar(20)
+  actorUserId         String?
+  occurredAt          DateTime      @default(now())
+  requestId           String?       @db.VarChar(100)
+  idempotencyKey      String?       @unique @db.VarChar(100)
+  metadata            String?       @db.Text
+
+  actorUser User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([sourceQueueKd, occurredAt])
+  @@index([eventType, occurredAt])
+  @@index([occurredAt])
+  @@map("queue_call_events")
+}
+
+model QueueCommandLog {
+  id          String   @id @default(cuid())
+  action      String   @db.VarChar(50)
+  entity      String   @db.VarChar(50)
+  entityId    String?  @db.VarChar(100)
+  actorUserId String?
+  ipAddress   String?  @db.VarChar(45)
+  userAgent   String?  @db.VarChar(255)
+  details     String?  @db.Text
+  createdAt   DateTime @default(now())
+
+  actorUser User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([action, createdAt])
+  @@index([actorUserId, createdAt])
+  @@map("queue_command_logs")
+}
+
+model QueueAppSetting {
+  id           String   @id @default(cuid())
+  settingKey   String   @unique @db.VarChar(100)
+  settingValue String   @db.Text
+  description  String?  @db.VarChar(255)
+  updatedAt    DateTime @updatedAt
+
+  @@map("queue_app_settings")
+}
+
